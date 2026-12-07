@@ -24,7 +24,15 @@ public sealed class NumberGame
 
     public int Right { get; private set; }
 
+    /// <summary>When true the player looks for the smallest number instead of the biggest.</summary>
+    public bool FindSmallest { get; set; }
+
     public int Biggest => Math.Max(Left, Right);
+
+    public int Smallest => Math.Min(Left, Right);
+
+    /// <summary>The number the player is looking for in the current mode.</summary>
+    public int Answer => FindSmallest ? Smallest : Biggest;
 
     public void SetLevel(GameLevel level) => Level = level;
 
@@ -50,5 +58,5 @@ public sealed class NumberGame
         (Left, Right) = (first, second);
     }
 
-    public bool IsCorrect(int pick) => pick == Biggest;
+    public bool IsCorrect(int pick) => pick == Answer;
 }

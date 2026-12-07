@@ -1,6 +1,7 @@
 @page "/"
 @using WhoIsBiggest.Game
 @inject IJSRuntime JS
+@implements IDisposable
 
 <PageTitle>Hvem er størst?</PageTitle>
 
@@ -29,7 +30,18 @@
     </nav>
 
     <div class="play">
-        <p class="question">Tryk på det <strong>største</strong> tal!</p>
+        <div class="modes" role="group" aria-label="Vælg hvad du leder efter">
+            <button class="mode-btn mode-biggest @(_game.FindSmallest ? "" : "active")"
+                    aria-pressed="@(!_game.FindSmallest)" @onclick="() => ChangeMode(false)">
+                🐘 Største
+            </button>
+            <button class="mode-btn mode-smallest @(_game.FindSmallest ? "active" : "")"
+                    aria-pressed="@_game.FindSmallest" @onclick="() => ChangeMode(true)">
+                🐭 Mindste
+            </button>
+        </div>
+
+        <p class="question">Tryk på det <strong>@(_game.FindSmallest ? "mindste" : "største")</strong> tal!</p>
 
         <section class="cards" @key="_round">
             @foreach (var number in new[] { _game.Left, _game.Right })
@@ -52,7 +64,7 @@
             {
                 <div class="message success">
                     <span class="big-emoji">🎉</span>
-                    <span>Ja! @_game.Biggest er størst!</span>
+                    <span>Ja! @_game.Answer er @(_game.FindSmallest ? "mindst" : "størst")!</span>
                 </div>
                 <button class="next-btn" @onclick="NextRound">Næste ➜</button>
             }
@@ -77,6 +89,9 @@
     private int _round;
     private int _stars;
     private bool _soundOn = true;
+    private CancellationTokenSource? _autoNext;
+
+    private static readonly TimeSpan AutoNextDelay = TimeSpan.FromSeconds(2);
 
     protected override void OnInitialized() => NextRound();
 
@@ -87,8 +102,16 @@
         NextRound();
     }
 
+    private void ChangeMode(bool findSmallest)
+    {
+        if (findSmallest == _game.FindSmallest) return;
+        _game.FindSmallest = findSmallest;
+        NextRound();
+    }
+
     private void NextRound()
     {
+        CancelAutoNext();
         _game.NewRound();
         _solved = false;
         _wrongPick = null;
@@ -102,6 +125,7 @@
             _solved = true;
             _wrongPick = null;
             _stars++;
+            ScheduleAutoNext();
             await Play("success");
         }
         else
@@ -111,6 +135,34 @@
             await Play("tryAgain");
         }
     }
+
+    /// <summary>Moves on to the next round by itself a moment after a correct answer.</summary>
+    private async void ScheduleAutoNext()
+    {
+        CancelAutoNext();
+        var cts = _autoNext = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(AutoNextDelay, cts.Token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        if (cts.IsCancellationRequested || !_solved) return;
+        NextRound();
+        StateHasChanged();
+    }
+
+    private void CancelAutoNext()
+    {
+        _autoNext?.Cancel();
+        _autoNext?.Dispose();
+        _autoNext = null;
+    }
+
+    public void Dispose() => CancelAutoNext();
 
     private void ToggleSound() => _soundOn = !_soundOn;
 
